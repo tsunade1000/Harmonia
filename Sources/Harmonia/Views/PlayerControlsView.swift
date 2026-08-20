@@ -8,6 +8,13 @@ import SwiftUI
 struct PlayerControlsView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @ObservedObject var player: PlayerViewModel
+    /// Seule cette vue s'abonne à l'horloge, qui avance dix fois par seconde.
+    @ObservedObject private var clock: PlaybackClock
+
+    init(player: PlayerViewModel) {
+        self.player = player
+        self.clock = player.clock
+    }
 
     @State private var isHoveringArtwork = false
 
@@ -125,7 +132,7 @@ struct PlayerControlsView: View {
             .disabled(player.currentTrack == nil && player.queue.isEmpty)
 
             HStack(spacing: 8) {
-                Text(TimeUtilities.formatDuration(player.elapsed))
+                Text(TimeUtilities.formatDuration(clock.elapsed))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .frame(width: 40, alignment: .trailing)
@@ -133,7 +140,7 @@ struct PlayerControlsView: View {
                 ScrubberSlider(value: progressBinding,
                                onEditingChanged: { player.isScrubbing = $0 })
 
-                Text("-" + TimeUtilities.formatDuration(player.remaining))
+                Text("-" + TimeUtilities.formatDuration(clock.remaining))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .frame(width: 40, alignment: .leading)
@@ -143,7 +150,7 @@ struct PlayerControlsView: View {
 
     private var progressBinding: Binding<Double> {
         Binding(
-            get: { player.progress },
+            get: { clock.progress },
             set: { player.seek(toProgress: $0) }
         )
     }

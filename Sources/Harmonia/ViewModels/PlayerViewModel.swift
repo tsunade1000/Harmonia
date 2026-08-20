@@ -3,6 +3,24 @@ import Combine
 import AppKit
 import SwiftUI
 
+/// Horloge de lecture, publiée à part.
+///
+/// La position avance dix fois par seconde. La publier sur `PlayerViewModel`
+/// invaliderait, à cette cadence, toutes les vues qui observent le lecteur —
+/// y compris la liste des pistes. Isolée ici, seules la barre de progression
+/// et les minuteurs s'y abonnent.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published fileprivate(set) var elapsed: TimeInterval = 0
+    @Published fileprivate(set) var duration: TimeInterval = 0
+
+    var progress: Double {
+        duration > 0 ? min(1, max(0, elapsed / duration)) : 0
+    }
+
+    var remaining: TimeInterval { max(0, duration - elapsed) }
+}
+
 /// Chef d'orchestre de la lecture.
 ///
 /// Fait le lien entre le moteur audio (bas niveau, sans notion de
@@ -16,9 +34,9 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
 
     @Published private(set) var currentTrack: Track?
     @Published private(set) var state: PlaybackState = .idle
-    @Published private(set) var elapsed: TimeInterval = 0
-    @Published private(set) var duration: TimeInterval = 0
     @Published private(set) var artwork: NSImage?
+    /// Position et durée, observables séparément (voir `PlaybackClock`).
+    let clock = PlaybackClock()
     @Published private(set) var queue = PlayQueue()
     @Published private(set) var lyrics: Lyrics = .empty
     /// Ligne de paroles active, pour le mode karaoké.
@@ -41,10 +59,13 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
     @Published var isScrubbing = false
 
     var isPlaying: Bool { state == .playing }
-    var progress: Double {
-        duration > 0 ? min(1, max(0, elapsed / duration)) : 0
-    }
-    var remaining: TimeInterval { max(0, duration - elapsed) }
+
+    /// Raccourcis non publiés : les vues qui ont besoin d'un rafraîchissement
+    /// continu observent `clock`, pas le lecteur.
+    var elapsed: TimeInterval { clock.elapsed }
+    var duration: TimeInterval { clock.duration }
+    var progress: Double { clock.progress }
+    var remaining: TimeInterval { clock.remaining }
 
     // MARK: - Dépendances
 
@@ -111,7 +132,7 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
             .sink { [weak self] state in
                 guard let self else { return }
                 self.state = state
-                self.duration = self.engine.duration
+                self.clock.duration = self.engine.duration
                 self.updateTicker()
                 self.publishNowPlaying()
             }
@@ -168,7 +189,7 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
         let delta = position - lastTickElapsed
         if delta > 0, delta < 1 { accumulatedListening += delta }
         lastTickElapsed = position
-        elapsed = position
+        clock.elapsed = position
 
         updateActiveLyric(at: position)
 
@@ -238,7 +259,7 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
 
     func seek(to seconds: TimeInterval) {
         engine.seek(to: seconds)
-        elapsed = seconds
+        clock.elapsed = seconds
         lastTickElapsed = seconds
         updateActiveLyric(at: seconds)
         publishNowPlaying()
@@ -351,8 +372,8 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
         }
 
         currentTrack = track
-        duration = track.duration
-        elapsed = 0
+        clock.duration = track.duration
+        clock.elapsed = 0
         lastTickElapsed = 0
         accumulatedListening = 0
         hasCountedCurrentPlay = false
@@ -402,8 +423,8 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
             // Enchaînement déjà assuré par le moteur : on se contente de
             // resynchroniser l'état affiché.
             currentTrack = track
-            duration = engine.duration
-            elapsed = 0
+            clock.duration = engine.duration
+            clock.elapsed = 0
             lastTickElapsed = 0
             accumulatedListening = 0
             hasCountedCurrentPlay = false
@@ -518,7 +539,7 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
               let trackID = queue.currentTrackID,
               let track = library.track(id: trackID) else { return }
         currentTrack = track
-        duration = track.duration
+        clock.duration = track.duration
         loadArtwork(for: track)
         loadLyrics(for: track)
     }

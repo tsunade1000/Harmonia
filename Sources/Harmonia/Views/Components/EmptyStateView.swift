@@ -22,6 +22,9 @@ struct EmptyStateView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                        // Sans cela, SwiftUI préfère tronquer sur une ligne
+                        // plutôt que de replier le texte.
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 380)
                 }
             }

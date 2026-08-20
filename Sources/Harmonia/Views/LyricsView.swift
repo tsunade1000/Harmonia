@@ -7,13 +7,14 @@ import SwiftUI
 /// lui-même — reprendre la main sur son défilement est le comportement attendu.
 struct LyricsView: View {
     @EnvironmentObject private var environment: AppEnvironment
+    @ObservedObject var player: PlayerViewModel
     /// Mode karaoké : texte plus grand, lignes non actives estompées.
     var isKaraoke: Bool = false
 
     @State private var userScrolledAt: Date?
 
-    private var lyrics: Lyrics { environment.player.lyrics }
-    private var activeIndex: Int? { environment.player.activeLyricIndex }
+    private var lyrics: Lyrics { player.lyrics }
+    private var activeIndex: Int? { player.activeLyricIndex }
 
     var body: some View {
         Group {
@@ -41,7 +42,7 @@ struct LyricsView: View {
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 // Cliquer une ligne synchronisée déplace la lecture.
-                                if let time = line.time { environment.player.seek(to: time) }
+                                if let time = line.time { player.seek(to: time) }
                             }
                             .animation(.easeInOut(duration: 0.25), value: activeIndex)
                     }

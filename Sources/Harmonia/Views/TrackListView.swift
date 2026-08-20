@@ -11,47 +11,47 @@ struct TrackListView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @ObservedObject var model: LibraryViewModel
 
-    /// Colonnes optionnelles, masquées quand la fenêtre est étroite.
-    @State private var availableWidth: CGFloat = 900
-
-    private var showsAlbumColumn: Bool { availableWidth > 640 }
-    private var showsGenreColumn: Bool { availableWidth > 900 }
-    private var showsRatingColumn: Bool { availableWidth > 780 }
-
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            content
+        // La mesure porte sur le **conteneur**, pas sur le contenu. Mesurer le
+        // contenu créait une boucle de rétroaction : des colonnes à largeur
+        // fixe faisaient déborder la pile, la largeur relevée augmentait, ce
+        // qui affichait encore plus de colonnes — et l'ensemble finissait
+        // décalé sous la barre latérale.
+        GeometryReader { geometry in
+            layout(for: TrackColumns(width: geometry.size.width))
         }
-        .background(
-            GeometryReader { geometry in
-                Color.clear.preference(key: WidthPreferenceKey.self, value: geometry.size.width)
-            }
-        )
-        .onPreferenceChange(WidthPreferenceKey.self) { availableWidth = $0 }
+    }
+
+    private func layout(for columns: TrackColumns) -> some View {
+        VStack(spacing: 0) {
+            header(columns)
+            Divider()
+            content(columns)
+        }
     }
 
     // MARK: - En-tête de colonnes
 
-    private var header: some View {
+    private func header(_ columns: TrackColumns) -> some View {
         HStack(spacing: 12) {
-            Color.clear.frame(width: 40)
+            // `Color` sans hauteur définie s'étire verticalement sans limite et
+            // gonflerait la bande d'en-tête ; `Spacer` reste plat.
+            Spacer().frame(width: 40)
             columnButton("sort.title".localized, field: .title)
                 .frame(maxWidth: .infinity, alignment: .leading)
             columnButton("sort.artist".localized, field: .artist)
-                .frame(width: 180, alignment: .leading)
-            if showsAlbumColumn {
+                .frame(width: columns.artist, alignment: .leading)
+            if columns.showsAlbum {
                 columnButton("sort.album".localized, field: .album)
-                    .frame(width: 180, alignment: .leading)
+                    .frame(width: columns.album, alignment: .leading)
             }
-            if showsGenreColumn {
+            if columns.showsGenre {
                 columnButton("sort.genre".localized, field: .genre)
-                    .frame(width: 110, alignment: .leading)
+                    .frame(width: columns.genre, alignment: .leading)
             }
-            if showsRatingColumn {
+            if columns.showsRating {
                 columnButton("sort.rating".localized, field: .rating)
-                    .frame(width: 80, alignment: .leading)
+                    .frame(width: columns.rating, alignment: .leading)
             }
             columnButton("sort.duration".localized, field: .duration)
                 .frame(width: 60, alignment: .trailing)
@@ -84,7 +84,7 @@ struct TrackListView: View {
     // MARK: - Contenu
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ columns: TrackColumns) -> some View {
         if model.displayedTracks.isEmpty {
             emptyState
         } else {
@@ -93,9 +93,7 @@ struct TrackListView: View {
                     TrackRow(track: track,
                              index: index + 1,
                              isPlaying: environment.player.currentTrack?.id == track.id,
-                             showsAlbum: showsAlbumColumn,
-                             showsGenre: showsGenreColumn,
-                             showsRating: showsRatingColumn)
+                             columns: columns)
                     .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { play(from: index) }
@@ -242,11 +240,25 @@ struct TrackListView: View {
     }
 }
 
-/// Largeur disponible, remontée pour décider des colonnes affichées.
-private struct WidthPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = 900
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+/// Largeurs de colonnes dérivées de la place réellement disponible.
+///
+/// Les colonnes secondaires disparaissent quand la fenêtre se resserre, et les
+/// colonnes texte se compriment au lieu de forcer un débordement.
+struct TrackColumns {
+    let artist: CGFloat
+    let album: CGFloat
+    let genre: CGFloat = 110
+    let rating: CGFloat = 80
+    let showsAlbum: Bool
+    let showsGenre: Bool
+    let showsRating: Bool
+
+    init(width: CGFloat) {
+        showsAlbum = width > 640
+        showsRating = width > 780
+        showsGenre = width > 900
+        artist = min(180, max(90, width * 0.22))
+        album = min(180, max(90, width * 0.22))
     }
 }
 
@@ -258,9 +270,7 @@ private struct TrackRow: View {
     let track: Track
     let index: Int
     let isPlaying: Bool
-    let showsAlbum: Bool
-    let showsGenre: Bool
-    let showsRating: Bool
+    let columns: TrackColumns
 
     @State private var isHovering = false
 
@@ -284,23 +294,23 @@ private struct TrackRow: View {
             Text(track.displayArtist)
                 .lineLimit(1)
                 .foregroundStyle(.secondary)
-                .frame(width: 180, alignment: .leading)
+                .frame(width: columns.artist, alignment: .leading)
 
-            if showsAlbum {
+            if columns.showsAlbum {
                 Text(track.displayAlbum)
                     .lineLimit(1)
                     .foregroundStyle(.secondary)
-                    .frame(width: 180, alignment: .leading)
+                    .frame(width: columns.album, alignment: .leading)
             }
-            if showsGenre {
+            if columns.showsGenre {
                 Text(track.genre ?? "—")
                     .lineLimit(1)
                     .foregroundStyle(.tertiary)
-                    .frame(width: 110, alignment: .leading)
+                    .frame(width: columns.genre, alignment: .leading)
             }
-            if showsRating {
+            if columns.showsRating {
                 RatingControl(rating: ratingBinding, size: 10)
-                    .frame(width: 80, alignment: .leading)
+                    .frame(width: columns.rating, alignment: .leading)
             }
 
             HStack(spacing: 6) {

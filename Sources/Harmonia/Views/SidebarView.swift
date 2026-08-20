@@ -6,6 +6,8 @@ struct SidebarView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @ObservedObject var model: LibraryViewModel
     @ObservedObject var playlistModel: PlaylistViewModel
+    /// Observée pour le compteur de favoris et la barre de progression d'import.
+    @ObservedObject var library: LibraryService
 
     @State private var dropTargetID: UUID?
 
@@ -19,7 +21,7 @@ struct SidebarView: View {
             }
 
             Section("sidebar.collections".localized) {
-                row(.favorites, badge: environment.library.favoriteTracks.count)
+                row(.favorites, badge: library.favoriteTracks.count)
                 row(.recentlyAdded)
                 row(.recentlyPlayed)
             }
@@ -182,14 +184,14 @@ struct SidebarView: View {
 
     @ViewBuilder
     private var importProgressBar: some View {
-        if let progress = environment.library.importProgress {
+        if let progress = library.importProgress {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("import.inProgress".localized)
                         .font(.caption.weight(.medium))
                     Spacer()
                     Button {
-                        environment.library.cancelImport()
+                        library.cancelImport()
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)

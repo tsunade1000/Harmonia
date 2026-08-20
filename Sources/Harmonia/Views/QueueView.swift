@@ -3,8 +3,7 @@ import SwiftUI
 /// File d'attente : piste courante, éléments ajoutés manuellement, suite.
 struct QueueView: View {
     @EnvironmentObject private var environment: AppEnvironment
-
-    private var player: PlayerViewModel { environment.player }
+    @ObservedObject var player: PlayerViewModel
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,7 +46,7 @@ struct QueueView: View {
         List {
             if let current = player.currentTrack {
                 Section("queue.nowPlaying".localized) {
-                    QueueRow(track: current, isCurrent: true, sourceLabel: nil)
+                    QueueRow(player: player, track: current, isCurrent: true, sourceLabel: nil)
                 }
             }
 
@@ -55,7 +54,8 @@ struct QueueView: View {
             if !upcoming.isEmpty {
                 Section("queue.upcoming".localized) {
                     ForEach(upcoming, id: \.item.id) { entry in
-                        QueueRow(track: entry.track,
+                        QueueRow(player: player,
+                                 track: entry.track,
                                  isCurrent: false,
                                  sourceLabel: label(for: entry.item.source))
                         .contentShape(Rectangle())
@@ -87,7 +87,7 @@ struct QueueView: View {
 }
 
 private struct QueueRow: View {
-    @EnvironmentObject private var environment: AppEnvironment
+    @ObservedObject var player: PlayerViewModel
     let track: Track
     let isCurrent: Bool
     let sourceLabel: String?
@@ -98,7 +98,7 @@ private struct QueueRow: View {
                 AlbumArtView(track: track, size: 34, cornerRadius: 4)
                 if isCurrent {
                     RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.45))
-                    NowPlayingIndicator(isAnimating: environment.player.isPlaying, color: .white)
+                    NowPlayingIndicator(isAnimating: player.isPlaying, color: .white)
                 }
             }
             .frame(width: 34, height: 34)

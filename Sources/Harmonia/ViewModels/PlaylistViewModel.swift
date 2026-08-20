@@ -33,10 +33,18 @@ final class PlaylistViewModel: ObservableObject {
     private let service: PlaylistService
     private let library: LibraryService
     private var previewTask: Task<Void, Never>?
+    private var cancellables = Set<AnyCancellable>()
 
     init(service: PlaylistService, library: LibraryService) {
         self.service = service
         self.library = library
+
+        // SwiftUI n'observe pas les objets imbriqués : sans cette
+        // retransmission, créer ou supprimer une liste ne rafraîchirait pas la
+        // barre latérale, qui n'observe que cette vue-modèle.
+        service.objectWillChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &cancellables)
     }
 
     var playlists: [Playlist] { service.playlists }

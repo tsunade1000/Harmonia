@@ -4,8 +4,9 @@ import SwiftUI
 struct NowPlayingView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @Environment(\.colorScheme) private var colorScheme
-
-    private var player: PlayerViewModel { environment.player }
+    /// Observé explicitement : un `ObservableObject` atteint via
+    /// `AppEnvironment` ne déclenche aucun rafraîchissement.
+    @ObservedObject var player: PlayerViewModel
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -99,7 +100,7 @@ struct NowPlayingView: View {
 
                 if environment.showsLyrics {
                     Divider().padding(.horizontal, 18)
-                    LyricsView()
+                    LyricsView(player: player)
                         .frame(minHeight: 180, maxHeight: 320)
                 }
 

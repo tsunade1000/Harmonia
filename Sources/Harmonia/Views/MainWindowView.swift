@@ -9,7 +9,30 @@ import SwiftUI
 /// bibliothèque affichée en colonnes.
 struct MainWindowView: View {
     @EnvironmentObject private var environment: AppEnvironment
+
+    /// Enveloppe minimale : elle ne fait que transmettre les vues-modèles au
+    /// contenu, qui les observe explicitement.
+    ///
+    /// SwiftUI n'observe **pas** les `ObservableObject` imbriqués : lire
+    /// `environment.libraryViewModel.section` depuis une vue qui n'observe que
+    /// `AppEnvironment` ne déclenche aucun rafraîchissement — la barre latérale
+    /// changeait de sélection sans que le contenu suive.
+    var body: some View {
+        MainWindowContent(library: environment.libraryViewModel,
+                          playlistModel: environment.playlistViewModel,
+                          player: environment.player,
+                          libraryService: environment.library)
+    }
+}
+
+struct MainWindowContent: View {
+    @EnvironmentObject private var environment: AppEnvironment
     @Environment(\.colorScheme) private var colorScheme
+
+    @ObservedObject var library: LibraryViewModel
+    @ObservedObject var playlistModel: PlaylistViewModel
+    @ObservedObject var player: PlayerViewModel
+    @ObservedObject var libraryService: LibraryService
 
     @State private var isSidebarVisible = true
 
@@ -17,8 +40,9 @@ struct MainWindowView: View {
         VStack(spacing: 0) {
             HSplitView {
                 if isSidebarVisible {
-                    SidebarView(model: environment.libraryViewModel,
-                                playlistModel: environment.playlistViewModel)
+                    SidebarView(model: library,
+                                playlistModel: playlistModel,
+                                library: libraryService)
                         .frame(minWidth: 190, idealWidth: 230, maxWidth: 340)
                         .visualEffectBackground(.sidebar)
                         .transition(.move(edge: .leading))
@@ -28,14 +52,14 @@ struct MainWindowView: View {
                     .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
 
                 if environment.showsDetailPanel {
-                    NowPlayingView()
+                    NowPlayingView(player: player)
                         .frame(minWidth: 260, idealWidth: 300, maxWidth: 420)
                         .transition(.move(edge: .trailing))
                 }
             }
             .frame(maxHeight: .infinity)
 
-            PlayerControlsView(player: environment.player)
+            PlayerControlsView(player: player)
         }
         .frame(minWidth: 900, minHeight: 560)
         .toolbar { toolbarContent }
@@ -48,7 +72,7 @@ struct MainWindowView: View {
             TagEditorView(tracks: environment.tagEditorTargets)
         }
         .sheet(item: playlistSheetBinding) { sheet in
-            PlaylistSheetView(sheet: sheet, model: environment.playlistViewModel)
+            PlaylistSheetView(sheet: sheet, model: playlistModel)
         }
         .sheet(isPresented: $environment.showsStatistics) {
             StatisticsView()
@@ -65,13 +89,13 @@ struct MainWindowView: View {
     @ViewBuilder
     private var mainContent: some View {
         ZStack {
-            switch environment.libraryViewModel.section {
+            switch library.section {
             case .albums:
-                AlbumGridView(model: environment.libraryViewModel)
+                AlbumGridView(model: library)
             case .artists:
-                ArtistsView(model: environment.libraryViewModel)
+                ArtistsView(model: library)
             case .genres:
-                GenresView(model: environment.libraryViewModel)
+                GenresView(model: library)
             default:
                 sectionContent
             }
@@ -79,7 +103,7 @@ struct MainWindowView: View {
             if environment.showsQueue {
                 HStack(spacing: 0) {
                     Spacer()
-                    QueueView()
+                    QueueView(player: player)
                         .frame(width: 320)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
@@ -95,10 +119,10 @@ struct MainWindowView: View {
         VStack(spacing: 0) {
             sectionHeader
             if environment.preferences.libraryViewStyle == .grid,
-               case .songs = environment.libraryViewModel.section {
-                AlbumGridView(model: environment.libraryViewModel)
+               case .songs = library.section {
+                AlbumGridView(model: library)
             } else {
-                TrackListView(model: environment.libraryViewModel)
+                TrackListView(model: library)
             }
         }
     }
@@ -106,17 +130,17 @@ struct MainWindowView: View {
     private var sectionHeader: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(environment.libraryViewModel.title)
+                Text(library.title)
                     .font(.title2.weight(.semibold))
-                Text(environment.libraryViewModel.subtitle)
+                Text(library.subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
 
-            if !environment.libraryViewModel.displayedTracks.isEmpty {
+            if !library.displayedTracks.isEmpty {
                 Button {
-                    environment.player.play(tracks: environment.libraryViewModel.displayedTracks,
+                    player.play(tracks: library.displayedTracks,
                                             startingAt: 0)
                 } label: {
                     Label("action.playAll".localized, systemImage: "play.fill")
@@ -125,7 +149,7 @@ struct MainWindowView: View {
                 .controlSize(.small)
 
                 Button {
-                    environment.player.play(tracks: environment.libraryViewModel.displayedTracks.shuffled(),
+                    player.play(tracks: library.displayedTracks.shuffled(),
                                             startingAt: 0)
                 } label: {
                     Label("action.shuffleAll".localized, systemImage: "shuffle")
@@ -180,11 +204,11 @@ struct MainWindowView: View {
 
         ToolbarItem {
             Button {
-                environment.libraryViewModel.showsFilterPopover.toggle()
+                library.showsFilterPopover.toggle()
             } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "line.3.horizontal.decrease.circle")
-                    if environment.libraryViewModel.filter.activeCriteriaCount > 0 {
+                    if library.filter.activeCriteriaCount > 0 {
                         Circle()
                             .fill(Color.accentColor)
                             .frame(width: 7, height: 7)
@@ -194,7 +218,7 @@ struct MainWindowView: View {
             }
             .help("filter.title".localized)
             .popover(isPresented: filterPopoverBinding) {
-                FilterPopoverView(model: environment.libraryViewModel)
+                FilterPopoverView(model: library)
                     .frame(width: 300)
             }
         }
@@ -214,21 +238,21 @@ struct MainWindowView: View {
         }
     }
 
-    /// `$environment.libraryViewModel…` est impossible : la vue-modèle est une
+    /// `$library…` est impossible : la vue-modèle est une
     /// constante du conteneur, pas une propriété publiée réassignable.
     private var filterPopoverBinding: Binding<Bool> {
-        Binding(get: { environment.libraryViewModel.showsFilterPopover },
-                set: { environment.libraryViewModel.showsFilterPopover = $0 })
+        Binding(get: { library.showsFilterPopover },
+                set: { library.showsFilterPopover = $0 })
     }
 
     private var sortFieldBinding: Binding<SortField> {
-        Binding(get: { environment.libraryViewModel.sortDescriptor.field },
-                set: { environment.libraryViewModel.sortDescriptor.field = $0 })
+        Binding(get: { library.sortDescriptor.field },
+                set: { library.sortDescriptor.field = $0 })
     }
 
     private var sortAscendingBinding: Binding<Bool> {
-        Binding(get: { environment.libraryViewModel.sortDescriptor.ascending },
-                set: { environment.libraryViewModel.sortDescriptor.ascending = $0 })
+        Binding(get: { library.sortDescriptor.ascending },
+                set: { library.sortDescriptor.ascending = $0 })
     }
 
     // MARK: - Feuilles et bannières
@@ -239,8 +263,8 @@ struct MainWindowView: View {
     }
 
     private var playlistSheetBinding: Binding<PlaylistViewModel.Sheet?> {
-        Binding(get: { environment.playlistViewModel.activeSheet },
-                set: { environment.playlistViewModel.activeSheet = $0 })
+        Binding(get: { playlistModel.activeSheet },
+                set: { playlistModel.activeSheet = $0 })
     }
 
     @ViewBuilder

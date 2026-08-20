@@ -9,8 +9,9 @@ import AppKit
 /// plutôt qu'un simple étirement.
 struct MiniPlayerView: View {
     @EnvironmentObject private var environment: AppEnvironment
-
-    private var player: PlayerViewModel { environment.player }
+    @ObservedObject var player: PlayerViewModel
+    /// Position de lecture, publiée à part pour ne rafraîchir que la barre.
+    @ObservedObject var clock: PlaybackClock
 
     var body: some View {
         GeometryReader { geometry in
@@ -75,14 +76,14 @@ struct MiniPlayerView: View {
             .padding(.horizontal, 12)
 
             HStack(spacing: 8) {
-                Text(TimeUtilities.formatDuration(player.elapsed))
+                Text(TimeUtilities.formatDuration(clock.elapsed))
                     .font(.system(size: 9).monospacedDigit())
                     .foregroundStyle(.secondary)
-                ScrubberSlider(value: Binding(get: { player.progress },
+                ScrubberSlider(value: Binding(get: { clock.progress },
                                               set: { player.seek(toProgress: $0) }),
                                onEditingChanged: { player.isScrubbing = $0 },
                                height: 3, activeHeight: 5)
-                Text(TimeUtilities.formatDuration(player.duration))
+                Text(TimeUtilities.formatDuration(clock.duration))
                     .font(.system(size: 9).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -132,7 +133,9 @@ final class MiniPlayerWindowController: NSWindowController, NSWindowDelegate {
 
     convenience init(environment: AppEnvironment) {
         let hosting = NSHostingController(
-            rootView: MiniPlayerView().environmentObject(environment))
+            rootView: MiniPlayerView(player: environment.player,
+                                     clock: environment.player.clock)
+                .environmentObject(environment))
 
         let window = NSWindow(contentViewController: hosting)
         window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
