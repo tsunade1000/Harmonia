@@ -41,6 +41,12 @@ let tracks: [SampleTrack] = [
           genre: "Électronique", year: 2023, number: 2, frequency: 174.61, duration: 9),
 ]
 
+/// Une piste supplémentaire en FLAC, pour couvrir le chemin sans perte :
+/// analyse des Vorbis comments et du bloc STREAMINFO.
+let losslessTrack = SampleTrack(title: "Résonance", artist: "Atelier Synthétique",
+                                album: "Signaux", genre: "Électronique",
+                                year: 2023, number: 3, frequency: 196.00, duration: 6)
+
 /// Pochette générée : dégradé teinté par le nom de l'album.
 func makeArtwork(for album: String, size: CGFloat = 600) -> Data? {
     let hue = CGFloat(abs(album.hashValue % 360)) / 360.0
@@ -159,6 +165,49 @@ for track in tracks {
         try? FileManager.default.removeItem(at: temporary)
         print("  ✗ \(track.title) : \(error.localizedDescription)")
     }
+}
+
+// La piste FLAC : encodée par AVFoundation, taguée par swift-audio-tags si le
+// paquet est disponible — sinon elle reste sans tags, ce qui suffit à exercer
+// l'analyse du STREAMINFO.
+do {
+    let albumDirectory = outputDirectory
+        .appendingPathComponent(losslessTrack.artist)
+        .appendingPathComponent(losslessTrack.album)
+    try FileManager.default.createDirectory(at: albumDirectory, withIntermediateDirectories: true)
+    let destination = albumDirectory
+        .appendingPathComponent(String(format: "%02d %@", losslessTrack.number, losslessTrack.title))
+        .appendingPathExtension("flac")
+    try? FileManager.default.removeItem(at: destination)
+
+    let settings: [String: Any] = [
+        AVFormatIDKey: kAudioFormatFLAC,
+        AVSampleRateKey: 44100.0,
+        AVNumberOfChannelsKey: 2,
+        AVLinearPCMBitDepthKey: 24
+    ]
+    let file = try AVAudioFile(forWriting: destination, settings: settings)
+    let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
+    let frameCount = AVAudioFrameCount(44100 * losslessTrack.duration)
+    if let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) {
+        buffer.frameLength = frameCount
+        let channels = buffer.floatChannelData!
+        let fadeFrames = 44100.0 * 0.25
+        for frame in 0..<Int(frameCount) {
+            let t = Double(frame) / 44100.0
+            let position = Double(frame)
+            let envelope = min(1, position / fadeFrames)
+                         * min(1, (Double(frameCount) - position) / fadeFrames) * 0.28
+            let value = sin(2 * .pi * losslessTrack.frequency * t)
+            channels[0][frame] = Float(value * envelope)
+            channels[1][frame] = Float(value * envelope)
+        }
+        try file.write(from: buffer)
+        written += 1
+        print("  ✓ \(losslessTrack.artist)/\(losslessTrack.album)/\(destination.lastPathComponent)")
+    }
+} catch {
+    print("  ✗ \(losslessTrack.title) : \(error.localizedDescription)")
 }
 
 print("\n\(written) piste(s) écrite(s) dans \(outputDirectory.path)")

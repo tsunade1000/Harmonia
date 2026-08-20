@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import AppKit
+import AudioTags
 
 /// Lecture et écriture des métadonnées audio.
 ///
@@ -36,10 +37,10 @@ final class MetadataService: @unchecked Sendable {
         // 2. Tags.
         let format = AudioFormat(fileExtension: url.pathExtension)
         if format == .flac {
-            if let flac = try? FLACMetadataReader.read(url: url), flac.hasUsefulTags || flac.duration > 0 {
-                let duration = metadata.duration > 0 ? metadata.duration : flac.duration
-                metadata = flac
-                metadata.duration = duration > 0 ? duration : flac.duration
+            if let result = try? FLACTagReader.read(contentsOf: url) {
+                let technicalDuration = metadata.duration
+                metadata = Self.convert(result.tags, streamInfo: result.streamInfo)
+                if metadata.duration <= 0 { metadata.duration = technicalDuration }
             }
         } else {
             let items = await Self.loadMetadataItems(url: url)
@@ -270,8 +271,8 @@ final class MetadataService: @unchecked Sendable {
 
     private func embeddedArtwork(url: URL) async -> NSImage? {
         if AudioFormat(fileExtension: url.pathExtension) == .flac {
-            guard let metadata = try? FLACMetadataReader.read(url: url),
-                  let data = metadata.artworkData else { return nil }
+            guard let tags = try? FLACTagReader.read(contentsOf: url).tags,
+                  let data = tags.frontCover?.data else { return nil }
             return NSImage(data: data)
         }
         let items = await Self.loadMetadataItems(url: url)
@@ -337,10 +338,11 @@ final class MetadataService: @unchecked Sendable {
     /// Écrit les tags dans le fichier.
     ///
     /// - MP3 : réécriture directe du bloc ID3v2.4.
+    /// - FLAC : réécriture des Vorbis comments et des blocs `PICTURE`.
     /// - M4A/AAC/ALAC : réexport en copie de flux (`passthrough`) avec les
     ///   nouveaux atomes — l'audio n'est jamais réencodé.
-    /// - FLAC/WAV/AIFF : non pris en charge en écriture ; les modifications
-    ///   restent enregistrées dans la bibliothèque Harmonia.
+    /// - WAV/AIFF : non pris en charge en écriture ; les modifications restent
+    ///   enregistrées dans la bibliothèque Harmonia.
     func write(_ edit: TagEdit, to track: Track) async throws {
         guard FileManager.default.fileExists(atPath: track.url.path) else {
             throw HarmoniaError.fileNotFound(track.url)
@@ -350,12 +352,88 @@ final class MetadataService: @unchecked Sendable {
         }
 
         switch track.format {
-        case .mp3:
-            try ID3TagWriter.write(edit, to: track.url, existing: track)
+        case .mp3, .flac:
+            try Self.writeWithAudioTags(edit, to: track)
         case .aac, .alac:
             try await writeMPEG4(edit, to: track)
         default:
             throw HarmoniaError.unsupportedFormat(track.format.displayName)
+        }
+    }
+
+    /// Projette les tags du paquet `AudioTags` sur le modèle de l'application.
+    static func convert(_ tags: AudioTags, streamInfo: StreamInfo?) -> AudioMetadata {
+        var metadata = AudioMetadata()
+        metadata.title = tags.title
+        metadata.artist = tags.artist
+        metadata.albumArtist = tags.albumArtist ?? tags.artist
+        metadata.album = tags.album
+        metadata.composer = tags.composer
+        metadata.genre = tags.genre
+        metadata.comment = tags.comment
+        metadata.lyrics = tags.lyrics
+        metadata.year = tags.year
+        metadata.trackNumber = tags.trackNumber
+        metadata.trackTotal = tags.trackTotal
+        metadata.discNumber = tags.discNumber
+        metadata.discTotal = tags.discTotal
+        metadata.isCompilation = tags.isCompilation
+        metadata.replayGain = tags.replayGain?.trackGain
+        metadata.replayGainPeak = tags.replayGain?.trackPeak
+        metadata.artworkData = tags.frontCover?.data
+
+        if let streamInfo {
+            metadata.sampleRate = Double(streamInfo.sampleRate)
+            metadata.channelCount = streamInfo.channelCount
+            metadata.bitRate = streamInfo.bitRate
+            if let duration = streamInfo.duration { metadata.duration = duration }
+        }
+
+        if let lyrics = metadata.lyrics, lyrics.contains("[") {
+            let parsed = Lyrics.parseLRC(lyrics, source: .embedded)
+            if parsed.isSynchronized { metadata.synchronizedLyrics = parsed.lines }
+        }
+        return metadata
+    }
+
+    /// Écrit les tags FLAC ou ID3 via le paquet `AudioTags`.
+    ///
+    /// L'édition est appliquée par-dessus les tags déjà présents : les champs
+    /// que l'utilisateur n'a pas touchés — et les trames que le paquet ne gère
+    /// pas — restent en place.
+    static func writeWithAudioTags(_ edit: TagEdit, to track: Track) throws {
+        var tags = (try? TagFile.read(contentsOf: track.url).tags) ?? AudioTags()
+
+        func assign(_ field: inout String?, _ value: String?) {
+            guard let value else { return }
+            field = value.isEmpty ? nil : value
+        }
+        assign(&tags.title, edit.title ?? track.title)
+        assign(&tags.artist, edit.artist ?? track.artist)
+        assign(&tags.albumArtist, edit.albumArtist ?? track.albumArtist)
+        assign(&tags.album, edit.album ?? track.album)
+        assign(&tags.composer, edit.composer ?? track.composer)
+        assign(&tags.genre, edit.genre ?? track.genre)
+        assign(&tags.comment, edit.comment ?? track.comment)
+        assign(&tags.lyrics, edit.lyrics ?? track.lyrics)
+
+        tags.year = edit.year ?? track.year
+        tags.trackNumber = edit.trackNumber ?? track.trackNumber
+        tags.trackTotal = edit.trackTotal ?? track.trackTotal
+        tags.discNumber = edit.discNumber ?? track.discNumber
+        tags.discTotal = edit.discTotal ?? track.discTotal
+        tags.isCompilation = edit.isCompilation ?? track.isCompilation
+
+        if edit.removeArtwork {
+            tags.pictures = []
+        } else if let artwork = edit.artworkData {
+            tags.pictures = [AttachedPicture(kind: .frontCover, data: artwork)]
+        }
+
+        do {
+            try TagFile.write(tags, to: track.url)
+        } catch {
+            throw HarmoniaError.metadataWriteFailed(track.url, String(describing: error))
         }
     }
 

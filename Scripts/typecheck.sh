@@ -19,6 +19,18 @@ TARGET="arm64-apple-macos12.0"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# La dépendance AudioTags est compilée à part : elle n'utilise aucune macro et
+# se construit donc avec les seuls Command Line Tools, contrairement aux vues.
+swift build --target AudioTags >/dev/null 2>&1 || {
+    echo "Compilation de la dépendance AudioTags impossible." >&2
+    exit 1
+}
+MODULE_DIR="$(find "$ROOT/.build" -name 'AudioTags.swiftmodule' -maxdepth 5 -print -quit | xargs dirname)"
+if [ -z "$MODULE_DIR" ]; then
+    echo "Module AudioTags introuvable après compilation." >&2
+    exit 1
+fi
+
 cp -R "$ROOT/Sources/Harmonia" "$WORK/src"
 
 # Substitution de l'attribut, y compris en début de ligne et après un modificateur.
@@ -54,6 +66,7 @@ swiftc -typecheck \
     -sdk "$SDK" \
     -target "$TARGET" \
     -swift-version 5 \
+    -I "$MODULE_DIR" \
     $(find "$WORK/src" -name '*.swift')
 
 echo "✓ Aucun problème de typage."

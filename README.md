@@ -27,6 +27,10 @@ Puis **⌘R**. Le schéma `Harmonia` est déjà partagé ; les tests se lancent 
 | Xcode | 14 ou ultérieur (**complet**, pas seulement les Command Line Tools) |
 | Swift | 5.0 (mode de langage Swift 5) |
 
+Une seule dépendance, résolue automatiquement par Xcode :
+[swift-audio-tags](https://github.com/tsunade1000/swift-audio-tags), qui fournit
+les analyseurs FLAC et ID3 — extraits de ce projet.
+
 > **Pourquoi Xcode complet est nécessaire.** Dans les SDK macOS récents,
 > `@State` n'est plus un simple *property wrapper* : il est adossé à une macro
 > fournie par le greffon `SwiftUIMacros`, livré uniquement avec Xcode. De même,
@@ -78,8 +82,9 @@ l'application ou reproduire un bogue sans partager sa discothèque.
 
 - Import récursif de dossiers, analyse parallèle bornée au nombre de cœurs.
 - Extraction des métadonnées : ID3 (v2.3 et v2.4), atomes iTunes/MP4, et
-  **Vorbis comments FLAC lus par un analyseur maison** — `AVFoundation` décode
-  le FLAC mais n'expose ni ses tags ni ses pochettes.
+  **Vorbis comments FLAC** — `AVFoundation` décode le FLAC mais n'expose ni ses
+  tags ni ses pochettes. Ces analyseurs vivent dans
+  [swift-audio-tags](https://github.com/tsunade1000/swift-audio-tags).
 - Regroupement par album, artiste et genre, recalculé à la volée.
 - **Recherche indexée** : index inversé jeton → pistes, recherche par préfixe au
   fil de la frappe, insensible à la casse et aux accents (« ete » trouve « Été »),
@@ -103,9 +108,10 @@ l'application ou reproduire un bogue sans partager sa discothèque.
 - Éditeur de tags complet, **édition par lot** : les champs non modifiés ne sont
   pas écrits, ce qui permet de changer le genre de 40 pistes sans toucher à
   leurs titres.
-- Écriture réelle dans les fichiers : ID3v2.4 pour le MP3 (avec **conservation
-  des trames non gérées** : POPM, TXXX, chapitres…), atomes MPEG-4 en copie de
-  flux pour M4A/ALAC — l'audio n'est jamais réencodé.
+- Écriture réelle dans les fichiers : ID3v2.4 pour le MP3 et Vorbis comments
+  pour le FLAC (avec **conservation des trames et blocs non gérés** : POPM,
+  chapitres, `SEEKTABLE`…), atomes MPEG-4 en copie de flux pour M4A/ALAC —
+  l'audio n'est jamais réencodé.
 - Recherche de pochettes manquantes via le service public de recherche Apple
   Music (aucune clé d'API, seuls l'artiste et l'album sont transmis).
 - **Paroles** intégrées (`USLT`, `LYRICS`) ou fichier `.lrc` voisin, avec
@@ -208,8 +214,8 @@ make check
 
 | Cible | Rôle |
 |---|---|
-| `make typecheck` | Analyse de typage des 73 fichiers. Substitue un équivalent de `@State` pour contourner la macro absente. |
-| `make test` | Compile et **exécute** les 190 tests. Substitue une implémentation minimale d'XCTest, exposant les mêmes signatures — les fichiers de test sont les mêmes qu'en Xcode. |
+| `make typecheck` | Analyse de typage des 72 fichiers. Substitue un équivalent de `@State` pour contourner la macro absente, et compile la dépendance `AudioTags` à part — elle n'utilise aucune macro. |
+| `make test` | Compile et **exécute** les 163 tests. Substitue une implémentation minimale d'XCTest, exposant les mêmes signatures — les fichiers de test sont les mêmes qu'en Xcode. |
 | `make lint-strings` | Vérifie que chaque clé employée dans le code existe dans les trois catalogues, et signale les traductions orphelines. |
 | `make project` | Régénère `Harmonia.xcodeproj` depuis l'arborescence réelle. |
 | `make icon` | Régénère l'icône (dessinée par code, jamais un binaire opaque). |
@@ -227,16 +233,11 @@ make test FILTER=FLAC
 
 ### Couverture des tests
 
-190 tests, dont les plus utiles portent sur du code où une régression passerait
-inaperçue :
+163 tests ici, plus 92 dans
+[swift-audio-tags](https://github.com/tsunade1000/swift-audio-tags) pour les
+analyseurs de fichiers. Les plus utiles portent sur du code où une régression
+passerait inaperçue :
 
-- `FLACMetadataReaderTests` — fichiers FLAC synthétiques construits au bit près :
-  STREAMINFO (y compris 192 kHz / 24 bits / 6 canaux), Vorbis comments, champs
-  multivalués, blocs `PICTURE` avec priorité à la face avant, fichiers tronqués.
-- `ID3TagWriterTests` — écriture ID3v2.4 : entiers *syncsafe*, préservation
-  octet pour octet des trames audio, conservation des trames non gérées,
-  lecture des tailles non syncsafe de l'ID3v2.3, refus des tags désynchronisés,
-  stabilité sur écritures répétées.
 - `PlayQueueTests` — répétition, aléatoire (chaque piste visitée exactement une
   fois), éléments prioritaires, suppression avant la piste courante, sérialisation.
 - `AudioUtilitiesTests` — le fondu vérifie la propriété de puissance constante
@@ -278,7 +279,7 @@ Ces points sont explicites plutôt que masqués.
 
 | Sujet | État |
 |---|---|
-| **Écriture des tags FLAC, WAV, AIFF** | Non implémentée. La lecture fonctionne pour ces formats ; les modifications restent enregistrées dans la bibliothèque Harmonia mais ne sont pas écrites dans le fichier. `AudioFormat.supportsTagWriting` le déclare honnêtement, et l'éditeur le signale. |
+| **Écriture des tags WAV et AIFF** | Non implémentée. La lecture fonctionne ; les modifications restent enregistrées dans la bibliothèque Harmonia mais ne sont pas écrites dans le fichier. `AudioFormat.supportsTagWriting` le déclare honnêtement, et l'éditeur le signale. Le FLAC, lui, est inscriptible depuis l'extraction des analyseurs. |
 | **Téléchargement de métadonnées** | Limité aux pochettes. Compléter titres et crédits demanderait MusicBrainz ou Discogs, donc une clé d'API et une politique de correspondance ; l'application propose à la place une recherche en ligne depuis le menu contextuel. |
 | **AirPlay** | Passe par la sélection de la sortie audio. macOS expose chaque destination AirPlay comme un périphérique Core Audio, mais il faut d'abord l'activer depuis le Centre de contrôle : il n'existe pas d'équivalent d'`AVRoutePickerView` pour `AVAudioEngine`. |
 | **Handoff** | Publie et reprend l'écoute entre deux Mac exécutant Harmonia. Il n'y a pas d'application iOS compagnon. |

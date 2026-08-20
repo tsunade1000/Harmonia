@@ -18,6 +18,15 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECT_NAME = "Harmonia"
+# Dépendances SwiftPM déclarées par le projet Xcode.
+PACKAGES = [
+    {
+        "name": "swift-audio-tags",
+        "url": "https://github.com/tsunade1000/swift-audio-tags",
+        "minimumVersion": "1.0.0",
+        "products": ["AudioTags"],
+    }
+]
 BUNDLE_ID = "com.harmonia.app"
 DEPLOYMENT_TARGET = "12.0"
 SWIFT_VERSION = "5.0"
@@ -68,7 +77,8 @@ class Project:
                  "PBXFrameworksBuildPhase", "PBXGroup", "PBXNativeTarget",
                  "PBXProject", "PBXResourcesBuildPhase", "PBXSourcesBuildPhase",
                  "PBXTargetDependency", "PBXVariantGroup",
-                 "XCBuildConfiguration", "XCConfigurationList"]
+                 "XCBuildConfiguration", "XCConfigurationList",
+                 "XCRemoteSwiftPackageReference", "XCSwiftPackageProductDependency"]
 
         lines = ["// !$*UTF8*$!", "{",
                  "\tarchiveVersion = 1;", "\tclasses = {", "\t};",
@@ -279,9 +289,36 @@ def main():
     project.add("PBXResourcesBuildPhase", app_resources_phase,
                 phase_body("PBXResourcesBuildPhase", resource_entries), "Resources")
 
+    # ---- Dépendances SwiftPM ---------------------------------------------
+    package_reference_ids = []
+    product_dependency_ids = []
+    framework_build_files = []
+
+    for package in PACKAGES:
+        reference = uid("package", package["name"])
+        project.add("XCRemoteSwiftPackageReference", reference,
+                    "{\n\t\t\tisa = XCRemoteSwiftPackageReference;\n\t\t\trepositoryURL = %s;\n\t\t\trequirement = {\n\t\t\t\tkind = upToNextMajorVersion;\n\t\t\t\tminimumVersion = %s;\n\t\t\t};\n\t\t}"
+                    % (quote(package["url"]), quote(package["minimumVersion"])),
+                    'XCRemoteSwiftPackageReference "%s"' % package["name"])
+        package_reference_ids.append((reference, 'XCRemoteSwiftPackageReference "%s"' % package["name"]))
+
+        for product in package["products"]:
+            dependency = uid("product-dependency", package["name"], product)
+            project.add("XCSwiftPackageProductDependency", dependency,
+                        "{\n\t\t\tisa = XCSwiftPackageProductDependency;\n\t\t\tpackage = %s /* XCRemoteSwiftPackageReference \"%s\" */;\n\t\t\tproductName = %s;\n\t\t}"
+                        % (reference, package["name"], quote(product)),
+                        product)
+            product_dependency_ids.append((dependency, product))
+
+            build_file = uid("buildfile", "product", product)
+            project.add("PBXBuildFile", build_file,
+                        "{isa = PBXBuildFile; productRef = %s /* %s */; }" % (dependency, product),
+                        "%s in Frameworks" % product)
+            framework_build_files.append((build_file, product))
+
     app_frameworks_phase = uid("phase", "app", "frameworks")
     project.add("PBXFrameworksBuildPhase", app_frameworks_phase,
-                phase_body("PBXFrameworksBuildPhase", []), "Frameworks")
+                phase_body("PBXFrameworksBuildPhase", framework_build_files), "Frameworks")
 
     test_sources_phase = uid("phase", "tests", "sources")
     project.add("PBXSourcesBuildPhase", test_sources_phase,
@@ -402,9 +439,11 @@ def main():
                 "PBXTargetDependency")
 
     project.add("PBXNativeTarget", app_target,
-                "{\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = %s;\n\t\t\tbuildPhases = (\n\t\t\t\t%s /* Sources */,\n\t\t\t\t%s /* Frameworks */,\n\t\t\t\t%s /* Resources */,\n\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n\t\t\t);\n\t\t\tname = %s;\n\t\t\tproductName = %s;\n\t\t\tproductReference = %s /* %s.app */;\n\t\t\tproductType = \"com.apple.product-type.application\";\n\t\t}"
+                "{\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = %s;\n\t\t\tbuildPhases = (\n\t\t\t\t%s /* Sources */,\n\t\t\t\t%s /* Frameworks */,\n\t\t\t\t%s /* Resources */,\n\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n\t\t\t);\n\t\t\tname = %s;\n\t\t\tpackageProductDependencies = (\n%s\n\t\t\t);\n\t\t\tproductName = %s;\n\t\t\tproductReference = %s /* %s.app */;\n\t\t\tproductType = \"com.apple.product-type.application\";\n\t\t}"
                 % (app_config_list, app_sources_phase, app_frameworks_phase,
-                   app_resources_phase, PROJECT_NAME, PROJECT_NAME, app_product, PROJECT_NAME),
+                   app_resources_phase, PROJECT_NAME,
+                   "\n".join("\t\t\t\t%s /* %s */," % item for item in product_dependency_ids),
+                   PROJECT_NAME, app_product, PROJECT_NAME),
                 PROJECT_NAME)
 
     project.add("PBXNativeTarget", tests_target,
@@ -414,9 +453,11 @@ def main():
                 "%sTests" % PROJECT_NAME)
 
     project.add("PBXProject", uid("project"),
-                "{\n\t\t\tisa = PBXProject;\n\t\t\tattributes = {\n\t\t\t\tBuildIndependentTargetsInParallel = 1;\n\t\t\t\tLastSwiftUpdateCheck = 1600;\n\t\t\t\tLastUpgradeCheck = 1600;\n\t\t\t\tTargetAttributes = {\n\t\t\t\t\t%s = {\n\t\t\t\t\t\tCreatedOnToolsVersion = 16.0;\n\t\t\t\t\t};\n\t\t\t\t\t%s = {\n\t\t\t\t\t\tCreatedOnToolsVersion = 16.0;\n\t\t\t\t\t\tTestTargetID = %s;\n\t\t\t\t\t};\n\t\t\t\t};\n\t\t\t};\n\t\t\tbuildConfigurationList = %s;\n\t\t\tcompatibilityVersion = \"Xcode 14.0\";\n\t\t\tdevelopmentRegion = fr;\n\t\t\thasScannedForEncodings = 0;\n\t\t\tknownRegions = (\n\t\t\t\tfr,\n\t\t\t\ten,\n\t\t\t\tes,\n\t\t\t\tBase,\n\t\t\t);\n\t\t\tmainGroup = %s;\n\t\t\tproductRefGroup = %s /* Products */;\n\t\t\tprojectDirPath = \"\";\n\t\t\tprojectRoot = \"\";\n\t\t\ttargets = (\n\t\t\t\t%s /* %s */,\n\t\t\t\t%s /* %sTests */,\n\t\t\t);\n\t\t}"
+                "{\n\t\t\tisa = PBXProject;\n\t\t\tattributes = {\n\t\t\t\tBuildIndependentTargetsInParallel = 1;\n\t\t\t\tLastSwiftUpdateCheck = 1600;\n\t\t\t\tLastUpgradeCheck = 1600;\n\t\t\t\tTargetAttributes = {\n\t\t\t\t\t%s = {\n\t\t\t\t\t\tCreatedOnToolsVersion = 16.0;\n\t\t\t\t\t};\n\t\t\t\t\t%s = {\n\t\t\t\t\t\tCreatedOnToolsVersion = 16.0;\n\t\t\t\t\t\tTestTargetID = %s;\n\t\t\t\t\t};\n\t\t\t\t};\n\t\t\t};\n\t\t\tbuildConfigurationList = %s;\n\t\t\tcompatibilityVersion = \"Xcode 14.0\";\n\t\t\tdevelopmentRegion = fr;\n\t\t\thasScannedForEncodings = 0;\n\t\t\tknownRegions = (\n\t\t\t\tfr,\n\t\t\t\ten,\n\t\t\t\tes,\n\t\t\t\tBase,\n\t\t\t);\n\t\t\tmainGroup = %s;\n\t\t\tpackageReferences = (\n%s\n\t\t\t);\n\t\t\tproductRefGroup = %s /* Products */;\n\t\t\tprojectDirPath = \"\";\n\t\t\tprojectRoot = \"\";\n\t\t\ttargets = (\n\t\t\t\t%s /* %s */,\n\t\t\t\t%s /* %sTests */,\n\t\t\t);\n\t\t}"
                 % (app_target, tests_target, app_target, project_config_list,
-                   main_group_uid, products_group_uid,
+                   main_group_uid,
+                   "\n".join("\t\t\t\t%s /* %s */," % item for item in package_reference_ids),
+                   products_group_uid,
                    app_target, PROJECT_NAME, tests_target, PROJECT_NAME),
                 "Project object")
 

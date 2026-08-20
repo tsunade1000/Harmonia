@@ -18,9 +18,16 @@ let package = Package(
     products: [
         .executable(name: "Harmonia", targets: ["Harmonia"])
     ],
+    dependencies: [
+        // Les analyseurs FLAC et ID3 vivent désormais dans leur propre paquet.
+        .package(url: "https://github.com/tsunade1000/swift-audio-tags", from: "1.0.0")
+    ],
     targets: [
         .executableTarget(
             name: "Harmonia",
+            dependencies: [
+                .product(name: "AudioTags", package: "swift-audio-tags")
+            ],
             path: "Sources/Harmonia",
             resources: [.process("Resources")],
             swiftSettings: [.unsafeFlags(["-parse-as-library"])]

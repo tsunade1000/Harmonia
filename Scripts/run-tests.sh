@@ -19,6 +19,18 @@ FILTER="${1:-}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# La dépendance AudioTags est compilée à part : elle n'utilise aucune macro et
+# se construit donc avec les seuls Command Line Tools, contrairement aux vues.
+swift build --target AudioTags >/dev/null 2>&1 || {
+    echo "Compilation de la dépendance AudioTags impossible." >&2
+    exit 1
+}
+MODULE_DIR="$(find "$ROOT/.build" -name 'AudioTags.swiftmodule' -maxdepth 5 -print -quit | xargs dirname)"
+if [ -z "$MODULE_DIR" ]; then
+    echo "Module AudioTags introuvable après compilation." >&2
+    exit 1
+fi
+
 # Couches testées : l'interface (Views, App) est exclue, elle relève des tests UI.
 SOURCES=$(find "$ROOT/Sources/Harmonia/Models" \
                 "$ROOT/Sources/Harmonia/Persistence" \
@@ -96,7 +108,9 @@ swiftc -O \
     -target arm64-apple-macos12.0 \
     -swift-version 5 \
     -suppress-warnings \
+    -I "$MODULE_DIR" \
     -o "$WORK/harmonia-tests" \
+    "$MODULE_DIR/AudioTags.o" \
     $SOURCES \
     "$ROOT/Scripts/support/XCTestShim.swift" \
     $(find "$WORK/tests" -name '*.swift') \

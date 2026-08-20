@@ -76,8 +76,8 @@ final class TrackTests: XCTestCase {
     func testTagWritingSupportMatchesImplementation() {
         XCTAssertTrue(AudioFormat.mp3.supportsTagWriting)
         XCTAssertTrue(AudioFormat.aac.supportsTagWriting)
-        XCTAssertFalse(AudioFormat.flac.supportsTagWriting,
-                       "l'écriture FLAC n'est pas implémentée : le format ne doit pas la revendiquer")
+        XCTAssertTrue(AudioFormat.flac.supportsTagWriting,
+                      "l'écriture FLAC est fournie par le paquet AudioTags")
         XCTAssertFalse(AudioFormat.wav.supportsTagWriting)
     }
 

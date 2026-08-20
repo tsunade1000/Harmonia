@@ -39,9 +39,12 @@ enum AudioFormat: String, Codable, CaseIterable, Sendable {
     }
 
     /// Les tags peuvent-ils être réécrits en place par `MetadataService` ?
+    ///
+    /// Le FLAC a rejoint la liste avec l'extraction des analyseurs dans le
+    /// paquet `AudioTags`, qui sait écrire les Vorbis comments.
     var supportsTagWriting: Bool {
         switch self {
-        case .mp3, .aac, .alac: return true
+        case .mp3, .aac, .alac, .flac: return true
         default: return false
         }
     }
