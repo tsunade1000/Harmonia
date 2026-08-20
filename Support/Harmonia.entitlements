@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Bac à sable : obligatoire pour une distribution App Store, et bonne
+	     pratique en dehors. Harmonia n'accède qu'aux dossiers explicitement
+	     choisis par l'utilisateur, mémorisés par des signets à portée de
+	     sécurité (voir BookmarkStore). -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+
+	<!-- Dossiers et fichiers ouverts via NSOpenPanel, en lecture et écriture
+	     (l'écriture est nécessaire à l'éditeur de tags). -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+
+	<!-- Conserve l'accès aux dossiers surveillés entre deux lancements. -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+
+	<!-- Accès en lecture au dossier Musique, proposé au premier lancement. -->
+	<key>com.apple.security.assets.music.read-only</key>
+	<true/>
+
+	<!-- Sorties audio. -->
+	<key>com.apple.security.device.audio-input</key>
+	<false/>
+
+	<!-- Requêtes sortantes : recherche de pochettes et scrobbling Last.fm,
+	     tous deux désactivables dans les réglages. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+</dict>
+</plist>
