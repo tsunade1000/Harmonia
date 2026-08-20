@@ -91,7 +91,9 @@ struct MainWindowContent: View {
         ZStack {
             switch library.section {
             case .albums:
-                AlbumGridView(model: library)
+                AlbumGridView(model: library,
+                              currentTrackID: player.currentTrack?.id,
+                              isPlayingNow: player.isPlaying)
             case .artists:
                 ArtistsView(model: library)
             case .genres:
@@ -120,9 +122,13 @@ struct MainWindowContent: View {
             sectionHeader
             if environment.preferences.libraryViewStyle == .grid,
                case .songs = library.section {
-                AlbumGridView(model: library)
+                AlbumGridView(model: library,
+                              currentTrackID: player.currentTrack?.id,
+                              isPlayingNow: player.isPlaying)
             } else {
-                TrackListView(model: library)
+                TrackListView(model: library,
+                              currentTrackID: player.currentTrack?.id,
+                              isPlayingNow: player.isPlaying)
             }
         }
     }

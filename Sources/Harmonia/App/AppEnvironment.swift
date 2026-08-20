@@ -132,7 +132,10 @@ final class AppEnvironment: ObservableObject {
         panel.canChooseFiles = true
         panel.message = "import.panel.message".localized
         panel.prompt = "import.panel.prompt".localized
-        panel.allowedContentTypes = FileUtilities.supportedContentTypes
+        // `.folder` est indispensable : `allowedContentTypes` restreint aussi
+        // ce qui est *sélectionnable*, et son absence neutralisait
+        // `canChooseDirectories` — le bouton restait grisé sur un dossier.
+        panel.allowedContentTypes = FileUtilities.supportedContentTypes + [.folder]
 
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         await library.importItems(at: panel.urls, watch: watch)

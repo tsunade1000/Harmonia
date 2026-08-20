@@ -279,6 +279,9 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
         handoff.invalidate()
         engine.stop()
         currentTrack = nil
+        clock.elapsed = 0
+        clock.duration = 0
+        lastTickElapsed = 0
         artwork = nil
         lyrics = .empty
         activeLyricIndex = nil
@@ -411,6 +414,12 @@ final class PlayerViewModel: ObservableObject, PlaybackCommandTarget {
                 currentTrack = nil
                 artwork = nil
                 lyrics = .empty
+                activeLyricIndex = nil
+                // Sans cette remise à zéro, la barre resterait pleine sur
+                // « -0:00 » alors que plus rien n'est en lecture.
+                clock.elapsed = 0
+                clock.duration = 0
+                lastTickElapsed = 0
                 releaseScope()
                 nowPlaying.clear()
             }

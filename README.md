@@ -5,6 +5,9 @@ persistance Core Data, moteur audio bâti sur `AVAudioEngine`.
 
 ![macOS 12+](https://img.shields.io/badge/macOS-12%2B-black)
 ![Swift 5](https://img.shields.io/badge/Swift-5-orange)
+![Licence MIT](https://img.shields.io/badge/licence-MIT-blue)
+
+![Harmonia](docs/screenshot.png)
 
 ---
 
@@ -34,6 +37,16 @@ Puis **⌘R**. Le schéma `Harmonia` est déjà partagé ; les tests se lancent 
 Au premier lancement, Harmonia propose d'ajouter un dossier de musique. macOS
 demandera l'autorisation d'accéder à `~/Musique` : c'est le fonctionnement normal
 du bac à sable, l'autorisation est mémorisée par un signet à portée de sécurité.
+
+### Essayer sans fournir sa propre musique
+
+```bash
+make sample-library
+```
+
+Génère cinq pistes courtes — deux albums, tags complets, pochettes — dans
+`~/Music/Harmonia-Demo`, prêtes à importer. Pratique pour parcourir
+l'application ou reproduire un bogue sans partager sa discothèque.
 
 ---
 

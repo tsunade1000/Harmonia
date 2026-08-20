@@ -4,7 +4,7 @@
 # servent d'intégration continue légère. La compilation de l'application
 # elle-même requiert Xcode complet (voir README.md).
 
-.PHONY: help check typecheck test lint-strings project icon clean
+.PHONY: help check typecheck test lint-strings project icon sample-library clean
 
 help:
 	@echo "Cibles disponibles :"
@@ -14,6 +14,7 @@ help:
 	@echo "  make lint-strings — vérifie les trois catalogues de traduction"
 	@echo "  make project    — régénère Harmonia.xcodeproj"
 	@echo "  make icon       — régénère l'icône de l'application"
+	@echo "  make sample-library — génère une petite bibliothèque de démonstration"
 	@echo "  make clean      — supprime les artefacts de compilation"
 
 check: typecheck test lint-strings
@@ -34,6 +35,9 @@ project:
 
 icon:
 	@swift Scripts/make-icon.swift Support/Assets.xcassets
+
+sample-library:
+	@swift Scripts/make-sample-library.swift ~/Music/Harmonia-Demo
 
 clean:
 	@rm -rf .build build DerivedData

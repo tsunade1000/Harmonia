@@ -10,6 +10,14 @@ import UniformTypeIdentifiers
 struct TrackListView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @ObservedObject var model: LibraryViewModel
+    /// Piste en cours, transmise **en valeur**.
+    ///
+    /// Lire `environment.player.currentTrack` ici ne suffirait pas : les
+    /// propriétés stockées de cette vue resteraient identiques d'un
+    /// rafraîchissement du parent à l'autre, et SwiftUI sauterait la
+    /// réévaluation — l'indicateur de lecture restait figé sur l'ancienne piste.
+    let currentTrackID: UUID?
+    let isPlayingNow: Bool
 
     var body: some View {
         // La mesure porte sur le **conteneur**, pas sur le contenu. Mesurer le
@@ -92,7 +100,8 @@ struct TrackListView: View {
                 ForEach(Array(model.displayedTracks.enumerated()), id: \.element.id) { index, track in
                     TrackRow(track: track,
                              index: index + 1,
-                             isPlaying: environment.player.currentTrack?.id == track.id,
+                             isPlaying: currentTrackID == track.id,
+                             isPlayingNow: isPlayingNow,
                              columns: columns)
                     .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                     .contentShape(Rectangle())
@@ -270,6 +279,7 @@ private struct TrackRow: View {
     let track: Track
     let index: Int
     let isPlaying: Bool
+    let isPlayingNow: Bool
     let columns: TrackColumns
 
     @State private var isHovering = false
@@ -338,7 +348,7 @@ private struct TrackRow: View {
     @ViewBuilder
     private var leadingIndicator: some View {
         if isPlaying {
-            NowPlayingIndicator(isAnimating: environment.player.isPlaying)
+            NowPlayingIndicator(isAnimating: isPlayingNow)
         } else if isHovering {
             Image(systemName: "play.fill")
                 .font(.system(size: 11))

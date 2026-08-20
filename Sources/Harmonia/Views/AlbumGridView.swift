@@ -4,12 +4,16 @@ import SwiftUI
 struct AlbumGridView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @ObservedObject var model: LibraryViewModel
+    /// Voir `TrackListView` : transmise en valeur pour forcer la réévaluation.
+    let currentTrackID: UUID?
+    let isPlayingNow: Bool
 
     private let minimumCellWidth: CGFloat = 150
 
     var body: some View {
         if let album = model.focusedAlbum {
-            AlbumDetailView(album: album, model: model)
+            AlbumDetailView(album: album, model: model,
+                            currentTrackID: currentTrackID, isPlayingNow: isPlayingNow)
         } else if model.albums.isEmpty {
             EmptyStateView(symbol: "square.stack",
                            title: "library.empty.albums.title".localized,
@@ -112,6 +116,8 @@ struct AlbumDetailView: View {
     @EnvironmentObject private var environment: AppEnvironment
     let album: Album
     @ObservedObject var model: LibraryViewModel
+    let currentTrackID: UUID?
+    let isPlayingNow: Bool
 
     private var tracks: [Track] { environment.library.tracks(inAlbum: album) }
 
@@ -217,7 +223,8 @@ struct AlbumDetailView: View {
                     }
                     ForEach(grouped[disc] ?? []) { track in
                         AlbumTrackRow(track: track,
-                                      isPlaying: environment.player.currentTrack?.id == track.id)
+                                      isPlaying: currentTrackID == track.id,
+                                      isPlayingNow: isPlayingNow)
                         .onTapGesture(count: 2) {
                             environment.player.playAlbum(album, startingAt: track.id)
                         }
@@ -232,6 +239,7 @@ private struct AlbumTrackRow: View {
     @EnvironmentObject private var environment: AppEnvironment
     let track: Track
     let isPlaying: Bool
+    let isPlayingNow: Bool
 
     @State private var isHovering = false
 
@@ -239,7 +247,7 @@ private struct AlbumTrackRow: View {
         HStack(spacing: 12) {
             Group {
                 if isPlaying {
-                    NowPlayingIndicator(isAnimating: environment.player.isPlaying)
+                    NowPlayingIndicator(isAnimating: isPlayingNow)
                 } else if isHovering {
                     Image(systemName: "play.fill").font(.system(size: 10))
                 } else {
